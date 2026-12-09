@@ -1,0 +1,37 @@
+---
+title: CQRS read model (ca.carletonu.readmodel)
+---
+flowchart TB
+    subgraph write["Write model"]
+        direction TB
+        CMD["CreateShopCommand<br/>AddProductCommand"]
+        H["Command handlers"]
+        DB[("Shop, Product<br/>write tables")]
+        CMD --> H
+        H -->|"saves"| DB
+    end
+
+    H -->|"publishes"| EV["ShopCreatedEvent<br/>ProductAddedEvent"]
+
+    EV -->|"profile: kafka"| K(["Kafka topics"])
+    EV -->|"profile: !kafka"| IP["InProcessProjectionListener"]
+
+    K --> KL["ShopCreatedListener<br/>ProductAddedListener"]
+    KL --> PROJ
+    IP --> PROJ
+
+    subgraph read["Read model"]
+        direction TB
+        PROJ["ShopSummaryProjection"]
+        SS[("SHOP_SUMMARY<br/>SHOP_SUMMARY_PRODUCT")]
+        BF["ShopSummaryBackfill<br/>runs once at startup"]
+        PROJ -->|"apply, idempotent"| SS
+        BF -->|"replays rows with no event"| PROJ
+    end
+
+    SS --> PAGES["/catalogue<br/>/shops<br/>/shops/search"]
+
+    classDef w fill:#eef4ff,stroke:#5a7fbf
+    classDef r fill:#eefaf0,stroke:#4f9d69
+    class CMD,H,DB w
+    class PROJ,SS,BF r

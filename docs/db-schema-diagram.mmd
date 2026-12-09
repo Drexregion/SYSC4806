@@ -1,0 +1,99 @@
+erDiagram
+    PERSON {
+        bigint id PK
+        varchar dtype "Person, Customer or Seller"
+        varchar name
+        varchar email
+        varchar password
+        varchar phone
+        varchar address "Customer only"
+    }
+
+    PRODUCT {
+        bigint id PK
+        varchar dtype "Product, Item or Service"
+        varchar name
+        varchar description
+        double price
+        integer quantity "Item only"
+        varchar product_type "Item only"
+        integer duration "Service only"
+    }
+
+    SHOP {
+        bigint id PK
+        varchar name
+        varchar description
+        varchar type
+        bigint seller_id FK
+    }
+
+    CART {
+        bigint id PK
+        bigint customer_id FK
+        varchar status "OPEN or CHECKED_OUT"
+        bigint open_for_customer_id UK "unique, null once checked out"
+    }
+
+    CART_ITEM {
+        bigint id PK
+        bigint cart_id FK
+        bigint product_id FK
+        integer quantity
+    }
+
+    TRANSACTION {
+        bigint id PK
+        timestamp date
+        bigint shop_id FK
+        bigint product_id FK
+        bigint customer_id FK
+        bigint cart_id "not a FK"
+        integer quantity
+        double unit_price
+    }
+
+    SHOP_PRODUCTS {
+        bigint shop_id FK
+        bigint products_id FK
+    }
+
+    SHOP_CUSTOMERS {
+        bigint shop_id FK
+        bigint customers_id FK
+    }
+
+    PERSON_FAVORITE_SHOPS {
+        bigint customer_id FK
+        bigint favorite_shops_id FK
+    }
+
+    SHOP_SUMMARY {
+        bigint id PK
+        bigint shop_id "deliberately not a FK"
+        bigint seller_id "copied off the event"
+        varchar name
+        varchar description
+        varchar type
+    }
+
+    SHOP_SUMMARY_PRODUCT {
+        bigint shop_summary_id FK
+        bigint product_id "map key"
+        varchar kind "ITEM or SERVICE"
+    }
+
+    PERSON ||--o{ SHOP : "seller_id, owns"
+    PERSON ||--o{ CART : "customer_id, at most one OPEN"
+    PERSON ||--o{ TRANSACTION : "customer_id, bought"
+    SHOP ||--o{ TRANSACTION : "shop_id, sold through"
+    PRODUCT ||--o{ TRANSACTION : "product_id, what was bought"
+    CART ||--o{ CART_ITEM : "cart_id, lines"
+    PRODUCT ||--o{ CART_ITEM : "product_id"
+    SHOP ||--o{ SHOP_PRODUCTS : ""
+    PRODUCT ||--o{ SHOP_PRODUCTS : ""
+    SHOP ||--o{ SHOP_CUSTOMERS : ""
+    PERSON ||--o{ SHOP_CUSTOMERS : ""
+    PERSON ||--o{ PERSON_FAVORITE_SHOPS : ""
+    SHOP ||--o{ PERSON_FAVORITE_SHOPS : ""
+    SHOP_SUMMARY ||--o{ SHOP_SUMMARY_PRODUCT : "shop_summary_id"

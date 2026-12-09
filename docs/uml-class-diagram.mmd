@@ -1,0 +1,97 @@
+---
+title: Mini-Shopify domain model (ca.carletonu.models)
+---
+classDiagram
+    direction TB
+
+    class Person {
+        -Long id
+        -String name
+        -String email
+        -String password
+        -String phone
+    }
+    class Customer {
+        -String address
+        -List~Shop~ favoriteShops
+        +addShop(Shop)
+        +removeShop(Shop)
+    }
+    class Seller {
+        -List~Shop~ shops
+        +addShop(Shop)
+        +removeShop(Shop)
+    }
+    Person <|-- Customer
+    Person <|-- Seller
+
+    class Product {
+        -Long id
+        -String name
+        -String description
+        -Double price
+    }
+    class Item {
+        -int quantity
+        -String productType
+    }
+    class Service {
+        -int duration
+    }
+    Product <|-- Item
+    Product <|-- Service
+
+    class Shop {
+        -Long id
+        -String name
+        -String description
+        -String type
+        +addProduct(Product)
+        +removeProduct(Product)
+        +addCustomer(Customer)
+        +removeCustomer(Customer)
+    }
+
+    class Cart {
+        -Long id
+        -CartStatus status
+        -Long openForCustomerId
+        +addProduct(Product, int) CartItem
+        +setQuantity(Product, int)
+        +removeProduct(Product) boolean
+        +getItemCount() int
+        +getTotal() double
+        +isOpen() boolean
+        +checkOut()
+    }
+    class CartItem {
+        -Long id
+        -int quantity
+    }
+    class CartStatus {
+        <<enumeration>>
+        OPEN
+        CHECKED_OUT
+    }
+
+    class Transaction {
+        -Long id
+        -Date date
+        -Long cartId
+        -Integer quantity
+        -Double unitPrice
+    }
+
+    Seller "1" o-- "0..*" Shop : owns
+    Shop "0..*" --> "0..*" Product : sells
+    Shop "0..*" --> "0..*" Customer : followers
+    Customer "0..*" --> "0..*" Shop : favourites
+
+    Customer "1" --> "0..*" Cart : at most one OPEN
+    Cart "1" *-- "0..*" CartItem : lines
+    CartItem "0..*" --> "1" Product
+    Cart ..> CartStatus
+
+    Transaction "0..*" --> "1" Customer
+    Transaction "0..*" --> "1" Shop
+    Transaction "0..*" --> "1" Product
