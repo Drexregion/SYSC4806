@@ -14,11 +14,16 @@ import ca.carletonu.models.repositories.CartRepository;
 import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
 import ca.carletonu.models.repositories.TransactionRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
+import jakarta.persistence.PessimisticLockException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,16 +56,21 @@ public class CheckoutCommandHandler {
      */
     private final ObjectProvider<KafkaProducer> kafkaProducer;
 
+    /** Used only to lock the stock rows of the items being bought, see lockStock. */
+    private final EntityManager entityManager;
+
     public CheckoutCommandHandler(CustomerRepository customerRepository,
                                   CartRepository cartRepository,
                                   ShopRepository shopRepository,
                                   TransactionRepository transactionRepository,
-                                  ObjectProvider<KafkaProducer> kafkaProducer) {
+                                  ObjectProvider<KafkaProducer> kafkaProducer,
+                                  EntityManager entityManager) {
         this.customerRepository = customerRepository;
         this.cartRepository = cartRepository;
         this.shopRepository = shopRepository;
         this.transactionRepository = transactionRepository;
         this.kafkaProducer = kafkaProducer;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -87,6 +97,7 @@ public class CheckoutCommandHandler {
                 .filter(open -> !open.getItems().isEmpty())
                 .orElseThrow(() -> new IllegalArgumentException("Your cart is empty."));
 
+        lockStock(cart);
         Map<CartItem, Shop> shops = checkLines(cart);
 
         // Stock is checked on the write model inside this transaction, the
@@ -122,11 +133,47 @@ public class CheckoutCommandHandler {
     }
 
     /**
+     * Locks the row of every item in the cart and re-reads its stock, so the
+     * stock check that follows sees what is really on the shelf and no other
+     * checkout can change it until this transaction ends.
+     *
+     * Without this, two checkouts running at once could both read a stock of
+     * one, both pass the check, and both deduct, leaving -1. With it, the
+     * second checkout waits for the first to commit, then reads the stock the
+     * first one left, and is refused by checkLines with the usual message.
+     *
+     * The lock has to be taken by refreshing: the items were already loaded
+     * with the cart's lines, and a locking query would hand back those same
+     * loaded copies with the stock as it was before the wait. Rows are locked
+     * in id order, so two carts holding the same items in a different order
+     * cannot each wait on the other.
+     *
+     * @throws IllegalArgumentException if the lock could not be taken in time
+     */
+    private void lockStock(Cart cart) {
+        List<Item> items = cart.getItems().stream()
+                .map(CartItem::getProduct)
+                .filter(Item.class::isInstance)
+                .map(Item.class::cast)
+                .sorted(Comparator.comparing(Item::getId))
+                .toList();
+
+        for (Item item : items) {
+            try {
+                entityManager.refresh(item, LockModeType.PESSIMISTIC_WRITE);
+            } catch (PessimisticLockException | LockTimeoutException e) {
+                throw new IllegalArgumentException("Checkout was refused: someone else is buying "
+                        + item.getName() + " right now. Try again in a moment.");
+            }
+        }
+    }
+
+    /**
      * Refuses the checkout when any line cannot be bought: an item with less
      * stock than the cart holds, or a product no shop sells any more. Stock can
      * have dropped since the item was added, because adding to a cart does not
-     * reserve it. Every problem is named at once, so the shopper can fix the
-     * cart in one go.
+     * reserve it, or a moment ago, by a checkout that held the lock first.
+     * Every problem is named at once, so the shopper can fix the cart in one go.
      *
      * @return the shop that sells each line, found once here so the write uses
      *         exactly what was checked

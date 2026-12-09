@@ -102,9 +102,10 @@ Due 26 November. Ordered by what blocks what.
 - **Checkout publishes no event.** Every other write does. The read model therefore never hears that
   stock moved. Nothing visibly breaks, because the catalogue does not carry stock, but it is the one
   silent write in the system.
-- **Nothing reserves stock.** Adding to a cart checks the stock on hand but does not hold it, and two
-  checkouts running at once can both pass the check and both deduct. A `@Version` on `Item`, or a
-  pessimistic read, would close it.
+- **Adding to a cart does not reserve stock.** A cart can hold an item that sells out before the
+  shopper checks out; checkout then refuses it with a message. Two checkouts at once can no longer
+  oversell: since #67, `CheckoutCommandHandler` locks each item's row before checking its stock, so the
+  second one waits and is refused. `ConcurrentCheckoutTests` proves it.
 - **No authentication.** `LandingController` and `CurrentCustomer` stand in the first seller and the
   first customer in the database. Any visitor acts as those people.
 - **No broker in production.** Azure App Service free tier cannot host Kafka. The deployed build runs
