@@ -3,7 +3,6 @@ package ca.carletonu.controllers;
 import ca.carletonu.cqrs.commands.CreateShopCommand;
 import ca.carletonu.cqrs.handlers.CreateShopCommandHandler;
 import ca.carletonu.models.Seller;
-import ca.carletonu.models.repositories.SellerRepository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,24 +34,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class SellerControllerTests {
 
-    private SellerRepository sellerRepository;
+    private CurrentSeller currentSeller;
     private CreateShopCommandHandler createShopCommandHandler;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        sellerRepository = mock(SellerRepository.class);
+        currentSeller = mock(CurrentSeller.class);
         createShopCommandHandler = mock(CreateShopCommandHandler.class);
 
         SellerController controller =
-                new SellerController(sellerRepository, createShopCommandHandler);
+                new SellerController(currentSeller, createShopCommandHandler);
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
     @Test
     void showsTheCreateShopForm() throws Exception {
-        when(sellerRepository.findById(1L)).thenReturn(Optional.of(mock(Seller.class)));
+        signedInAs(1L);
 
         mockMvc.perform(get("/sellers/1/shops/new"))
                 .andExpect(status().isOk())
@@ -62,8 +61,8 @@ class SellerControllerTests {
     }
 
     @Test
-    void formForAnUnknownSellerRedirectsHome() throws Exception {
-        when(sellerRepository.findById(1L)).thenReturn(Optional.empty());
+    void formForAnotherSellerRedirectsHome() throws Exception {
+        signedInAs(2L);
 
         mockMvc.perform(get("/sellers/1/shops/new"))
                 .andExpect(status().is3xxRedirection())
@@ -72,7 +71,7 @@ class SellerControllerTests {
 
     @Test
     void submittingTheFormDispatchesTheCommandItWasGiven() throws Exception {
-        when(sellerRepository.findById(1L)).thenReturn(Optional.of(mock(Seller.class)));
+        signedInAs(1L);
 
         mockMvc.perform(post("/sellers/1/shops")
                         .param("name", "Tech Store")
@@ -91,8 +90,8 @@ class SellerControllerTests {
     }
 
     @Test
-    void submittingForAnUnknownSellerDispatchesNothing() throws Exception {
-        when(sellerRepository.findById(1L)).thenReturn(Optional.empty());
+    void submittingForAnotherSellerDispatchesNothing() throws Exception {
+        signedInAs(2L);
 
         mockMvc.perform(post("/sellers/1/shops")
                         .param("name", "Tech Store")
@@ -107,7 +106,7 @@ class SellerControllerTests {
 
     @Test
     void aRejectedCommandSendsTheMerchantBackToTheFormWithTheReason() throws Exception {
-        when(sellerRepository.findById(1L)).thenReturn(Optional.of(mock(Seller.class)));
+        signedInAs(1L);
         when(createShopCommandHandler.handle(any(CreateShopCommand.class)))
                 .thenThrow(new IllegalArgumentException("Shop name is required."));
 
@@ -117,5 +116,11 @@ class SellerControllerTests {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/sellers/1/shops/new"))
                 .andExpect(flash().attribute("shopError", "Shop name is required."));
+    }
+
+    private void signedInAs(Long id) {
+        Seller seller = new Seller("Ada", "ada@example.com", "pw", "555");
+        seller.setId(id);
+        when(currentSeller.find()).thenReturn(Optional.of(seller));
     }
 }

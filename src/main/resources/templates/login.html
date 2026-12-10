@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign in - Mini-Shopify</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
+
+<main class="container login">
+    <h1>Sign in</h1>
+
+    <p class="form-error" th:if="${loginError}" th:text="${loginError}"></p>
+    <p class="muted" th:if="${notice}" th:unless="${loginError}" th:text="${notice}"></p>
+
+    <form class="login-form" th:action="@{/login}" method="post">
+        <!--/* Where to go after signing in. Left out when the visitor came here on their own. */-->
+        <input type="hidden" name="next" th:if="${next}" th:value="${next}">
+        <label class="field">Email
+            <input name="email" type="email" autocomplete="username" required th:value="${email}">
+        </label>
+        <label class="field">Password
+            <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="button" type="submit">Sign in</button>
+    </form>
+
+    <!--/* There is no registration, so without this a visitor would have no way in. */-->
+    <section class="demo-accounts">
+        <h2>Demo accounts</h2>
+        <p class="muted">Mini-Shopify has no registration. The password for each is <code>demo</code>.</p>
+        <ul>
+            <li>Customer: <code>sam@minishopify.test</code></li>
+            <li>Seller: <code>ada@minishopify.test</code></li>
+            <li>Seller: <code>marcus@minishopify.test</code></li>
+        </ul>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <div class="container">SYSC 4806 term project, Carleton University</div>
+</footer>
+</body>
+</html>

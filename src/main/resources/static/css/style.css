@@ -232,11 +232,48 @@ a {
 
 .site-nav {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
 }
 
 .site-nav a {
     text-decoration: none;
+}
+
+/* Signing out is a form post, styled to sit with the links beside it */
+.nav-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+
+.login h1 {
+    margin: 32px 0 16px;
+}
+
+.login-form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    max-width: 360px;
+}
+
+.login-form .field {
+    width: 100%;
+}
+
+.demo-accounts {
+    margin-top: 40px;
+}
+
+.demo-accounts h2 {
+    font-size: 1.1rem;
+    margin-bottom: 4px;
 }
 
 .hero {

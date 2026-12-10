@@ -7,18 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
-<header class="site-header">
-    <div class="container header-inner">
-        <a class="brand" th:href="@{/}">Mini-Shopify</a>
-        <nav class="site-nav">
-            <a th:href="@{/}">Home</a>
-            <a th:href="@{/shops}">All shops</a>
-            <a th:href="@{/catalogue}">Catalogue</a>
-            <a th:href="@{/cart}">Cart</a>
-            <a th:href="@{/orders}">Orders</a>
-        </nav>
-    </div>
-</header>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
 
 <main class="container">
     <h1>Your orders</h1>

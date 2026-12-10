@@ -1,5 +1,6 @@
 package ca.carletonu.models;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -8,6 +9,8 @@ import jakarta.persistence.Id;
 public class Person {
     private String name;
     private String email;
+    // Write only, so /api does not hand out the passwords people sign in with
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
     private String phone;
     @Id

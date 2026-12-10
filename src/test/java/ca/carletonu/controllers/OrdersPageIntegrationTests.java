@@ -11,6 +11,7 @@ import ca.carletonu.models.repositories.ProductRepository;
 import ca.carletonu.models.repositories.ShopRepository;
 import ca.carletonu.models.repositories.TransactionRepository;
 import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,12 +22,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The purchase history page over real HTTP: check out from the cart the way a
- * shopper does, then open /orders and see what was bought.
+ * shopper does, then open /orders and see what was bought. Every test is
+ * signed in as the shopper, except the one checking the page needs it.
  */
 @IntegrationTest
 class OrdersPageIntegrationTests {
 
     @Autowired
+    private RestTestClient signedOut;
+
     private RestTestClient client;
 
     @Autowired
@@ -51,6 +55,7 @@ class OrdersPageIntegrationTests {
     @BeforeEach
     void setUp() {
         shopper = customerRepository.save(new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        client = SignIn.as(signedOut, shopper);
 
         lamp = productRepository.save(new Item("Brass Lamp", "Brass", 89.0, 5, "Lamp"));
         rewiring = productRepository.save(new Service("Rewiring", "Made safe", 45.0, 45));
@@ -64,6 +69,14 @@ class OrdersPageIntegrationTests {
         books = shopRepository.save(new Shop("Maple Books", "Books", "Books", null));
         books.addProduct(atlas);
         books = shopRepository.save(books);
+    }
+
+    @Test
+    void sendsSomeoneSignedOutToTheSignInPage() {
+        signedOut.get().uri("/orders")
+                .exchange()
+                .expectStatus().is3xxRedirection()
+                .expectHeader().value("Location", location -> assertThat(location).contains("/login"));
     }
 
     @Test
