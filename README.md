@@ -3,7 +3,7 @@
 A marketplace where merchants open a shop and stock it with products, and customers find shops by name
 or category, browse their catalogues and fill a cart. SYSC 4806 term project, Carleton University.
 
-**Live:** https://sysc4806-minishopify-ergyb4hpcef7fufw.northcentralus-01.azurewebsites.net
+**Live:** https://sysc4806-minishopify-ca-f8gnbjf3ftanhua4.mexicocentral-01.azurewebsites.net
 
 Every merge to `main` builds and deploys itself. The deployed database is still in memory, so the site
 reseeds demo data on each deploy. That is #66, and [Known gaps](#known-gaps) says why.
@@ -123,9 +123,14 @@ Due 10 December. Ordered by what blocks what.
 - **The deployed site still runs in-memory H2.** #39 merged `application-postgres.properties` and the
   PostgreSQL driver, but the deploy workflow sets no `SPRING_PROFILES_ACTIVE`, so production falls back to
   `application.properties`, which is `ddl-auto=create-drop`. Data resets on every deploy. This is #66.
-- **The App Service will not scale up.** Azure for Students caps paid App Service instances at zero, so the
-  Basic B1 scale-up is refused with a quota error and the app stays on Free F1, which has a 60 CPU-minute
-  daily quota and no Always On. Nothing in the code fixes this; it is an account limit.
+- **The app moved region, and the old URL is dead.** The original app ran on Free F1 in North Central US,
+  whose 60 CPU-minute daily quota it kept exhausting: the app stopped, the site returned 403, and deploys
+  then failed with `Site Disabled`. Scaling that app up was impossible, because the subscription allows
+  zero paid App Service instances in that region and only one free one, which was already in use. An Azure
+  Policy, `Allowed resource deployment regions`, restricts this subscription to North Central US, Mexico
+  Central, Denmark East, Norway East and Spain Central, so most alternatives were refused outright. The app
+  now runs on Basic B1 in Mexico Central, which has no daily CPU quota. None of this is a code problem; it
+  is the shape of an Azure for Students subscription.
 - **Adding to a cart does not reserve stock.** A cart can still hold an item that sells out before the
   shopper checks out, and checkout then refuses the line. What can no longer happen is two checkouts
   overselling the same item: since #67, `CheckoutCommandHandler` takes a pessimistic write lock on each
