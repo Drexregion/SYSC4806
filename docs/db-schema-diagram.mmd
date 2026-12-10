@@ -55,7 +55,7 @@ erDiagram
 
     SHOP_PRODUCTS {
         bigint shop_id FK
-        bigint products_id FK
+        bigint products_id UK "FK to PRODUCT.id, unique: a product belongs to one shop"
     }
 
     SHOP_CUSTOMERS {
@@ -91,7 +91,7 @@ erDiagram
     CART ||--o{ CART_ITEM : "cart_id, lines"
     PRODUCT ||--o{ CART_ITEM : "product_id"
     SHOP ||--o{ SHOP_PRODUCTS : ""
-    PRODUCT ||--o{ SHOP_PRODUCTS : ""
+    PRODUCT ||--o| SHOP_PRODUCTS : ""
     SHOP ||--o{ SHOP_CUSTOMERS : ""
     PERSON ||--o{ SHOP_CUSTOMERS : ""
     PERSON ||--o{ PERSON_FAVORITE_SHOPS : ""

@@ -232,7 +232,7 @@ Checkout writes one row per cart line (#42). `TRANSACTION` is the only record of
 
 | Table | Columns | From |
 |---|---|---|
-| `SHOP_PRODUCTS` | `shop_id`, `products_id` | `Shop.products`, unidirectional `@OneToMany` |
+| `SHOP_PRODUCTS` | `shop_id`, `products_id` | `Shop.products`, unidirectional `@OneToMany`. `products_id` is unique, so a product belongs to at most one shop |
 | `SHOP_CUSTOMERS` | `shop_id`, `customers_id` | `Shop.customers`, `@ManyToMany` |
 | `PERSON_FAVORITE_SHOPS` | `customer_id`, `favorite_shops_id` | `Customer.favoriteShops`, `@ManyToMany`, named after `PERSON`, the table Customer shares |
 
@@ -275,7 +275,7 @@ multiplicities. This sketch is the quick version.
 
 ```
 Person ─┬─< Customer
-        └─< Seller ──1:N── Shop ──M:N── Product        (via SHOP_PRODUCTS)
+        └─< Seller ──1:N── Shop ──1:N── Product        (via SHOP_PRODUCTS)
                             │
                             ├──M:N── Customer           (via SHOP_CUSTOMERS)
                             │
