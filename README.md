@@ -20,17 +20,19 @@ Status below mirrors the [project board](https://github.com/users/Drexregion/pro
 | # | Item | Owner | PR |
 |---|------|-------|----|
 | 43 | Browse and search moved onto the `ShopSummary` read model | Divine | #60 |
+| 67 | Lock item stock during checkout so two checkouts cannot oversell | Iheanyi | #80 |
+| 71 | UML class diagram of the models | Divine | #78 |
+| 72 | Database schema diagram generated from the Hibernate schema | Bomi | #79 |
 
-`/shops`, `/shops/search` and `/catalogue` now all read `ShopSummary`. `ShopRepository` is left for the
-single shop page, which needs the write model to list each product with its price and stock.
+On #43, `/shops`, `/shops/search` and `/catalogue` now all read `ShopSummary`. `ShopRepository` is left
+for the single shop page, which needs the write model to list each product with its price and stock.
 
 ### In review
 
 | # | Item | Owner | PR |
 |---|------|-------|----|
-| 67 | Lock item stock during checkout so two checkouts cannot oversell | Iheanyi | #80 |
-| 71 | UML class diagram of the models | Divine | #78 |
-| 72 | Database schema diagram generated from the Hibernate schema | Bomi | #79 |
+| 74 | This README | Divine | #81 |
+| 77 | Custom error page so Whitelabel never reaches the user | Idara | #82 |
 
 ### Open
 
@@ -42,8 +44,6 @@ single shop page, which needs the write model to list each product with its pric
 | 68 | Integration tests for sign in, sign out and purchase history | Bomi |
 | 70 | Account page: your details, your shops, your orders | Rotimi |
 | 73 | UI audit, no dangling links or dead ends before the demo | Idara |
-| 74 | This README | Divine |
-| 77 | Custom error page so Whitelabel never reaches the user | Idara |
 | 69, 76 | Weekly scrums, 8 and 10 December | All |
 
 #64 blocks three of those. #65, #68 and #70 all need to know who is signed in, and today `CurrentCustomer`
@@ -94,9 +94,9 @@ a customer what they have bought. Those are #64 and #65.
 
 ### Numbers
 
-- 253 test methods across 34 test classes, most driving real HTTP against a real database
-- 29 pull requests merged, each behind two approving reviews and a green build
-- 3 pull requests open (#78, #79, #80)
+- 258 test methods across 36 test classes, most driving real HTTP against a real database
+- 32 pull requests merged, each behind two approving reviews and a green build
+- 2 pull requests open (#81, #82)
 - 2 commits reached `main` without a pull request, both from repo setup on 5 and 7 November: the initial
   commit, and the deploy workflow that Azure's portal wizard pushed. Everything since has arrived through
   a pull request
@@ -110,12 +110,10 @@ Due 10 December. Ordered by what blocks what.
 | Priority | Item | Why now | Owner |
 |---|------|---------|-------|
 | 1 | #64, sign in and sign out | #65, #68 and #70 all wait on it, so every hour it sits costs three issues | Rotimi |
-| 2 | Land #80, stock locking | It is finished and reviewed, and it rewrites `CheckoutCommandHandler`, which #65 reads behind | Iheanyi |
-| 3 | #77, custom error page | Marked down in Milestone 2. It still shows at checkout and at add product | Idara |
-| 4 | #66, point the deployed app at Azure PostgreSQL | Without it the demo database resets on every deploy | Divine |
-| 5 | Land #78 and #79, the diagrams | Marked down in Milestone 2, both already reviewed | Divine, Bomi |
-| 6 | #65 purchase history, #70 account page | Both open the moment #64 lands | Idara, Rotimi |
-| 7 | #73, UI audit | Last, so it audits what is actually shipping | Idara |
+| 2 | Land #82, the custom error page | Marked down in Milestone 2, and it is written and open | Idara |
+| 3 | #66, point the deployed app at Azure PostgreSQL | Without it the demo database resets on every deploy | Divine |
+| 4 | #65 purchase history, #70 account page | Both open the moment #64 lands | Idara, Rotimi |
+| 5 | #73, UI audit | Last, so it audits what is actually shipping | Idara |
 
 ## Known gaps
 
@@ -128,9 +126,11 @@ Due 10 December. Ordered by what blocks what.
 - **The App Service will not scale up.** Azure for Students caps paid App Service instances at zero, so the
   Basic B1 scale-up is refused with a quota error and the app stays on Free F1, which has a 60 CPU-minute
   daily quota and no Always On. Nothing in the code fixes this; it is an account limit.
-- **Nothing reserves stock until #80 lands.** Adding to a cart checks the stock on hand but does not hold
-  it, so two checkouts running at once can both pass the check and both deduct. #80 takes a pessimistic
-  write lock on each `Item` in a fixed id order, which closes it.
+- **Adding to a cart does not reserve stock.** A cart can still hold an item that sells out before the
+  shopper checks out, and checkout then refuses the line. What can no longer happen is two checkouts
+  overselling the same item: since #67, `CheckoutCommandHandler` takes a pessimistic write lock on each
+  `Item` in a fixed id order before it checks stock, so the second one waits and is refused.
+  `ConcurrentCheckoutTests` proves it.
 - **Nothing reads the order events.** `CheckoutCompletedEvent` and `CartItemAddedEvent` are published, but
   `InProcessProjectionListener` only projects `ShopCreatedEvent` and `ProductAddedEvent`, and the Kafka
   consumer only logs the other two. No read model carries orders, so the purchase history page (#65) will
@@ -145,11 +145,47 @@ Due 10 December. Ordered by what blocks what.
 
 ---
 
+## Diagrams
+
+Two diagrams live under [`docs/`](docs/), each committed as PNG and PDF with its Mermaid source
+beside it so it can be regenerated when the model changes:
+
+```
+npx -y @mermaid-js/mermaid-cli -i docs/uml-class-diagram.mmd -o docs/uml-class-diagram.png -b white -s 3
+```
+
+| Diagram | What it shows | Files |
+|---|---|---|
+| Domain model | The classes in `ca.carletonu.models`: both inheritance hierarchies and the associations between Shop, Product, Cart and Transaction | [PNG](docs/uml-class-diagram.png) · [PDF](docs/uml-class-diagram.pdf) · [source](docs/uml-class-diagram.mmd) |
+| Read model and events | How a command becomes an event, and how that event reaches `SHOP_SUMMARY` down either the Kafka path or the in-process path | [PNG](docs/read-model-diagram.png) · [PDF](docs/read-model-diagram.pdf) · [source](docs/read-model-diagram.mmd) |
+
+### Domain model
+
+The two hierarchies both use the JPA default, single table per hierarchy. `Cart` holds its lines by
+composition, so deleting a cart deletes them with it. `Transaction` points at Customer, Shop and
+Product and is the only record of a purchase.
+
+![UML class diagram of the domain model](docs/uml-class-diagram.png)
+
+### Read model and events
+
+One path is live at a time: `InProcessProjectionListener` is profiled `!kafka`, the exact complement
+of the two Kafka listeners, so an event is applied once and never twice.
+
+![How commands become events and reach the read model](docs/read-model-diagram.png)
+
+---
+
 ## Database schema
 
 Generated by Hibernate from the `@Entity` classes at startup (`ddl-auto=create-drop` locally and in
 production, `update` under the `postgres` profile). Both inheritance hierarchies use the JPA default,
 single-table-per-hierarchy with a `DTYPE` discriminator column.
+
+**Diagram: [docs/schema.md](docs/schema.md)**, an entity-relationship diagram generated from the tables Hibernate
+creates. `SchemaDiagramTests` rewrites it and fails the build whenever it no longer matches the entities, so if you
+change an entity, run the tests and commit the updated `docs/schema.md` with your change. The tables below add what
+each column means.
 
 ### Write model
 
@@ -225,7 +261,7 @@ Checkout writes one row per cart line (#42). `TRANSACTION` is the only record of
 
 | Table | Columns | From |
 |---|---|---|
-| `SHOP_PRODUCTS` | `shop_id`, `products_id` | `Shop.products`, unidirectional `@OneToMany` |
+| `SHOP_PRODUCTS` | `shop_id`, `products_id` | `Shop.products`, unidirectional `@OneToMany`. `products_id` is unique, so a product belongs to at most one shop |
 | `SHOP_CUSTOMERS` | `shop_id`, `customers_id` | `Shop.customers`, `@ManyToMany` |
 | `PERSON_FAVORITE_SHOPS` | `customer_id`, `favorite_shops_id` | `Customer.favoriteShops`, `@ManyToMany`, named after `PERSON`, the table Customer shares |
 
@@ -263,9 +299,12 @@ Browse the live schema at `/h2-console` when running locally
 
 ### Relationships
 
+The [UML class diagram](docs/uml-class-diagram.png) is the same picture with attributes and
+multiplicities. This sketch is the quick version.
+
 ```
 Person ─┬─< Customer
-        └─< Seller ──1:N── Shop ──M:N── Product        (via SHOP_PRODUCTS)
+        └─< Seller ──1:N── Shop ──1:N── Product        (via SHOP_PRODUCTS)
                             │
                             ├──M:N── Customer           (via SHOP_CUSTOMERS)
                             │
