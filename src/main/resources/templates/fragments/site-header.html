@@ -8,6 +8,7 @@
             <a th:href="@{/shops}">All shops</a>
             <a th:href="@{/catalogue}">Catalogue</a>
             <a th:href="@{/cart}">Cart</a>
+            <a th:href="@{/orders}">Orders</a>
             <a th:unless="${signedInName}" th:href="@{/login}">Sign in</a>
             <th:block th:if="${signedInName}">
                 <a th:href="@{/account}" th:text="${signedInName}">Name</a>

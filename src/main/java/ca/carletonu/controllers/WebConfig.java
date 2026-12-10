@@ -26,7 +26,7 @@ class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(new SignInInterceptor(() -> signedInPerson.find().isPresent()))
                 .addPathPatterns("/account/**");
         registry.addInterceptor(new SignInInterceptor(() -> currentCustomer.find().isPresent()))
-                .addPathPatterns("/cart/**", "/checkout/**");
+                .addPathPatterns("/cart/**", "/checkout/**", "/orders");
         registry.addInterceptor(new SignInInterceptor(() -> currentSeller.find().isPresent()))
                 .addPathPatterns("/sellers/**");
     }
