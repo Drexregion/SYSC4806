@@ -33,14 +33,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RepositoryTest
 class SchemaDiagramTests {
 
-    static final Path DIAGRAM = Path.of("docs", "schema.md");
+    /**
+     * H2's default schema, where Hibernate creates the tables. This test is pinned to
+     * H2 by {@link RepositoryTest}; another database names its schema differently
+     * (Postgres uses lowercase "public"), which is why an empty schema fails below
+     * instead of producing an empty diagram.
+     */
+    static final String SCHEMA = "PUBLIC";
+
+    static final Path DIAGRAM = projectRoot().resolve(Path.of("docs", "schema.md"));
 
     @Autowired
     private DataSource dataSource;
 
     @Test
     void committedDiagramMatchesTheGeneratedSchema() throws Exception {
-        String generated = render(readSchema());
+        Schema schema = readSchema();
+        assertThat(schema.tables())
+                .as("no tables found in schema %s, so the diagram would be empty and docs/schema.md is left alone. "
+                        + "Is this running against something other than H2?", SCHEMA)
+                .isNotEmpty();
+
+        String generated = render(schema);
         String committed = Files.exists(DIAGRAM)
                 ? Files.readString(DIAGRAM, StandardCharsets.UTF_8).replace("\r\n", "\n")
                 : null;
@@ -53,6 +67,20 @@ class SchemaDiagramTests {
                 .as("%s was out of date and has been regenerated. Review it, commit it and rerun the tests.",
                         DIAGRAM)
                 .isEqualTo(generated);
+    }
+
+    /**
+     * The folder holding pom.xml. Maven runs tests from there, but an IDE run
+     * configuration may start somewhere else, so look upwards rather than trust
+     * the working directory.
+     */
+    private static Path projectRoot() {
+        for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
+            if (Files.exists(dir.resolve("pom.xml"))) {
+                return dir;
+            }
+        }
+        throw new IllegalStateException("no pom.xml above " + Path.of("").toAbsolutePath());
     }
 
     private static void write(String content) throws IOException {
@@ -81,7 +109,7 @@ class SchemaDiagramTests {
                 Set<String> unique = singleColumnUniqueKeys(meta, table);
                 Set<String> foreignKeyColumns = new HashSet<>();
 
-                try (ResultSet rs = meta.getImportedKeys(null, "PUBLIC", table)) {
+                try (ResultSet rs = meta.getImportedKeys(null, SCHEMA, table)) {
                     while (rs.next()) {
                         foreignKeyColumns.add(rs.getString("FKCOLUMN_NAME"));
                         foreignKeys.add(new ForeignKey(table, rs.getString("FKCOLUMN_NAME"),
@@ -90,7 +118,7 @@ class SchemaDiagramTests {
                 }
 
                 List<Column> columns = new ArrayList<>();
-                try (ResultSet rs = meta.getColumns(null, "PUBLIC", table, null)) {
+                try (ResultSet rs = meta.getColumns(null, SCHEMA, table, null)) {
                     while (rs.next()) {
                         String name = rs.getString("COLUMN_NAME");
                         columns.add(new Column(
@@ -125,7 +153,7 @@ class SchemaDiagramTests {
 
     private static List<String> tableNames(DatabaseMetaData meta) throws SQLException {
         List<String> names = new ArrayList<>();
-        try (ResultSet rs = meta.getTables(null, "PUBLIC", "%", new String[]{"TABLE", "BASE TABLE"})) {
+        try (ResultSet rs = meta.getTables(null, SCHEMA, "%", new String[]{"TABLE", "BASE TABLE"})) {
             while (rs.next()) {
                 names.add(rs.getString("TABLE_NAME"));
             }
@@ -135,7 +163,7 @@ class SchemaDiagramTests {
 
     private static Set<String> primaryKey(DatabaseMetaData meta, String table) throws SQLException {
         Set<String> columns = new HashSet<>();
-        try (ResultSet rs = meta.getPrimaryKeys(null, "PUBLIC", table)) {
+        try (ResultSet rs = meta.getPrimaryKeys(null, SCHEMA, table)) {
             while (rs.next()) {
                 columns.add(rs.getString("COLUMN_NAME"));
             }
@@ -146,7 +174,7 @@ class SchemaDiagramTests {
     /** Columns that are unique on their own. A composite unique index makes none of its columns unique. */
     private static Set<String> singleColumnUniqueKeys(DatabaseMetaData meta, String table) throws SQLException {
         TreeMap<String, List<String>> indexes = new TreeMap<>();
-        try (ResultSet rs = meta.getIndexInfo(null, "PUBLIC", table, true, false)) {
+        try (ResultSet rs = meta.getIndexInfo(null, SCHEMA, table, true, false)) {
             while (rs.next()) {
                 if (rs.getString("COLUMN_NAME") != null) {
                     indexes.computeIfAbsent(rs.getString("INDEX_NAME"), k -> new ArrayList<>())
