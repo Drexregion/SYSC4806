@@ -7,16 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
-<header class="site-header">
-    <div class="container header-inner">
-        <a class="brand" th:href="@{/}">Mini-Shopify</a>
-        <nav class="site-nav">
-            <a th:href="@{/}">Home</a>
-            <a th:href="@{/#featured}">Featured shops</a>
-            <a th:href="@{/cart}">Cart</a>
-        </nav>
-    </div>
-</header>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
 
 <main class="container">
     <p class="back-link" th:if="${shop}">
