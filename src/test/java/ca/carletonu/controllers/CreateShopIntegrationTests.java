@@ -1,10 +1,11 @@
 package ca.carletonu.controllers;
 
-import ca.carletonu.models.Seller;
-import ca.carletonu.models.Shop;
 import ca.carletonu.models.repositories.SellerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
+import ca.carletonu.models.Seller;
+import ca.carletonu.models.Shop;
 import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -81,6 +82,7 @@ class CreateShopIntegrationTests {
 
     @Test
     void anUnknownSellerIsSentHomeWithoutA500() {
+        aSeller();
         long before = shopRepository.count();
 
         postFormExpectingRedirect(Long.MAX_VALUE, form(MARKER, "No such seller", "Metalwork"), ".*/$");
@@ -107,10 +109,12 @@ class CreateShopIntegrationTests {
         assertThat(landing).doesNotContain("/null/");
     }
 
+    /** Saves a seller, makes every later request as them, and returns their id. */
     private Long aSeller() {
-        return sellerRepository
-                .save(new Seller("Form Tester", "form.tester@example.com", "secret", "555-0133"))
-                .getId();
+        Seller seller = sellerRepository
+                .save(new Seller("Form Tester", "form.tester@example.com", "secret", "555-0133"));
+        client = SignIn.as(client, seller);
+        return seller.getId();
     }
 
     private List<Shop> shopsNamed(String name) {

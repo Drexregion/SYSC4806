@@ -3,6 +3,7 @@ package ca.carletonu.controllers;
 import ca.carletonu.models.Customer;
 import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -47,9 +48,9 @@ class ErrorPageIntegrationTests {
 
     @Test
     void addingAMissingProductToTheCartShowsStyledNotFoundPage() {
-        customerRepository.save(new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        Customer shopper = customerRepository.save(new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
 
-        String body = client.post().uri("/cart/items")
+        String body = SignIn.as(client, shopper).post().uri("/cart/items")
                 .accept(MediaType.TEXT_HTML)
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body("productId=999999")

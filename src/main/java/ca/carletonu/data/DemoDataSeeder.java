@@ -26,8 +26,7 @@ import org.springframework.stereotype.Component;
  * rows and it never overwrites anything created during a session.
  *
  * It also writes one customer, checked separately, because there is no
- * sign-in yet and the cart belongs to the first customer in the database
- * (see CurrentCustomer).
+ * registration: the seeded people are the only ones who can sign in.
  */
 @Component
 public class DemoDataSeeder implements ApplicationRunner {

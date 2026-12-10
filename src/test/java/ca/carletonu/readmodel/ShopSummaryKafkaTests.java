@@ -2,10 +2,11 @@ package ca.carletonu.readmodel;
 
 import ca.carletonu.events.ShopCreatedEvent;
 import ca.carletonu.messaging.KafkaProducer;
-import ca.carletonu.models.Seller;
 import ca.carletonu.models.repositories.SellerRepository;
+import ca.carletonu.models.Seller;
 import ca.carletonu.testsupport.KafkaEvents;
 import ca.carletonu.testsupport.KafkaIntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,8 +95,11 @@ class ShopSummaryKafkaTests {
         }
     }
 
+    /** Saves a seller, makes every later request as them, and returns their id. */
     private Long aSeller() {
-        return sellerRepository.save(new Seller("Ada", "ada@example.com", "pw", "555")).getId();
+        Seller seller = sellerRepository.save(new Seller("Ada", "ada@example.com", "pw", "555"));
+        client = SignIn.as(client, seller);
+        return seller.getId();
     }
 
     private void submitShopForm(Long sellerId, String name) {

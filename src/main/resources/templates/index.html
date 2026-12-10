@@ -7,18 +7,7 @@
     <link rel="stylesheet" th:href="@{/css/style.css}">
 </head>
 <body>
-<header class="site-header">
-    <div class="container header-inner">
-        <a class="brand" th:href="@{/}">Mini-Shopify</a>
-        <nav class="site-nav">
-            <a th:href="@{/}">Home</a>
-            <a th:href="@{/shops}">All shops</a>
-            <a th:href="@{/catalogue}">Catalogue</a>
-            <a href="#featured">Featured shops</a>
-            <a th:href="@{/cart}">Cart</a>
-        </nav>
-    </div>
-</header>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
 
 <main>
     <section class="hero">
@@ -70,6 +59,9 @@
         <a class="button" th:if="${sellerId}" th:href="@{/sellers/{id}/shops/new(id=${sellerId})}">
             Create a shop
         </a>
+        <p th:unless="${signedInName}">
+            Want to open a shop? <a th:href="@{/login}">Sign in as a seller</a>.
+        </p>
     </section>
 </main>
 

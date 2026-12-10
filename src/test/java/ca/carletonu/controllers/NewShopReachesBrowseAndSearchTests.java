@@ -2,12 +2,13 @@ package ca.carletonu.controllers;
 
 import ca.carletonu.cqrs.commands.AddProductCommand;
 import ca.carletonu.cqrs.handlers.AddProductCommandHandler;
-import ca.carletonu.models.Seller;
-import ca.carletonu.models.Shop;
 import ca.carletonu.models.repositories.SellerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
+import ca.carletonu.models.Seller;
+import ca.carletonu.models.Shop;
 import ca.carletonu.readmodel.ShopSummaryRepository;
 import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -80,16 +81,15 @@ class NewShopReachesBrowseAndSearchTests {
 
     /** Posts the create-shop form and returns the new shop's id. */
     private Long createShopThroughTheForm() {
-        Long sellerId = sellerRepository
-                .save(new Seller("Bell Tester", "bell.tester@example.com", "secret", "555-0144"))
-                .getId();
+        Seller seller = sellerRepository
+                .save(new Seller("Bell Tester", "bell.tester@example.com", "secret", "555-0144"));
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("name", MARKER);
         form.add("description", "Church bells, cast to order");
         form.add("type", CATEGORY);
 
-        client.post().uri("/sellers/{id}/shops", sellerId)
+        SignIn.as(client, seller).post().uri("/sellers/{id}/shops", seller.getId())
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(form)
                 .exchange()

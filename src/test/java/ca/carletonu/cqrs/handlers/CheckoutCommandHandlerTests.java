@@ -14,9 +14,13 @@ import ca.carletonu.models.repositories.CartRepository;
 import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
 import ca.carletonu.models.repositories.TransactionRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.LockTimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -28,7 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -50,6 +57,7 @@ class CheckoutCommandHandlerTests {
     private ShopRepository shopRepository;
     private TransactionRepository transactionRepository;
     private ObjectProvider<KafkaProducer> kafkaProducerProvider;
+    private EntityManager entityManager;
     private CheckoutCommandHandler handler;
 
     private Customer sam;
@@ -67,8 +75,10 @@ class CheckoutCommandHandlerTests {
         shopRepository = mock(ShopRepository.class);
         transactionRepository = mock(TransactionRepository.class);
         kafkaProducerProvider = mock(ObjectProvider.class);
+        // A mock refresh changes nothing, so each item keeps the stock the test gave it
+        entityManager = mock(EntityManager.class);
         handler = new CheckoutCommandHandler(customerRepository, cartRepository, shopRepository,
-                transactionRepository, kafkaProducerProvider);
+                transactionRepository, kafkaProducerProvider, entityManager);
 
         sam = new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St");
         cart = new Cart(sam);
@@ -233,6 +243,46 @@ class CheckoutCommandHandlerTests {
 
         assertRefused(checkout(), "Checkout was refused: "
                 + "only 1 of Brass Lamp left, Sencha is no longer sold by any shop.");
+    }
+
+    @Test
+    void everyItemIsLockedAndReReadBeforeTheStockCheckInIdOrder() {
+        // Added tea (id 11) before lamp (id 10): the locks still go lowest id first
+        cart.addProduct(tea, 1);
+        cart.addProduct(lamp, 1);
+        cart.addProduct(rewiring, 1);
+
+        handler.handle(checkout());
+
+        InOrder inOrder = inOrder(entityManager, transactionRepository);
+        inOrder.verify(entityManager).refresh(lamp, LockModeType.PESSIMISTIC_WRITE);
+        inOrder.verify(entityManager).refresh(tea, LockModeType.PESSIMISTIC_WRITE);
+        inOrder.verify(transactionRepository, times(3)).save(any());
+        // A service has no stock, so there is nothing to lock
+        verify(entityManager, never()).refresh(eq(rewiring), any(LockModeType.class));
+    }
+
+    @Test
+    void stockReReadUnderTheLockIsWhatIsChecked() {
+        cart.addProduct(lamp, 1);
+        // Another checkout took the last one while this one waited for the lock
+        doAnswer(invocation -> {
+            lamp.setQuantity(0);
+            return null;
+        }).when(entityManager).refresh(lamp, LockModeType.PESSIMISTIC_WRITE);
+
+        assertRefused(checkout(), "Checkout was refused: Brass Lamp is out of stock.");
+        assertThat(cart.isOpen()).isTrue();
+    }
+
+    @Test
+    void aLockThatCannotBeTakenIsRefusedWithAMessage() {
+        cart.addProduct(lamp, 1);
+        doThrow(new LockTimeoutException()).when(entityManager).refresh(lamp, LockModeType.PESSIMISTIC_WRITE);
+
+        assertRefused(checkout(),
+                "Checkout was refused: someone else is buying Brass Lamp right now. Try again in a moment.");
+        assertThat(lamp.getQuantity()).isEqualTo(3);
     }
 
     @Test
