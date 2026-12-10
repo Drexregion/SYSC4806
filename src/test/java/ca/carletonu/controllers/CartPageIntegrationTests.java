@@ -3,19 +3,18 @@ package ca.carletonu.controllers;
 import ca.carletonu.models.Customer;
 import ca.carletonu.models.Item;
 import ca.carletonu.models.Product;
-import ca.carletonu.models.Service;
 import ca.carletonu.models.repositories.CartItemRepository;
 import ca.carletonu.models.repositories.CartRepository;
+import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.ProductRepository;
-import org.junit.jupiter.api.AfterEach;
+import ca.carletonu.models.Service;
+import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
@@ -23,15 +22,14 @@ import org.springframework.util.MultiValueMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
+@IntegrationTest
 class CartPageIntegrationTests {
 
     @Autowired
     private RestTestClient client;
 
     @Autowired
-    private CurrentCustomer currentCustomer;
+    private CustomerRepository customerRepository;
 
     @Autowired
     private CartRepository cartRepository;
@@ -48,22 +46,16 @@ class CartPageIntegrationTests {
 
     @BeforeEach
     void setUp() {
-        shopper = currentCustomer.find().orElseThrow();
-        emptyCarts();
+        shopper = customerRepository.save(
+                new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        client = SignIn.as(client, shopper);
         lamp = productRepository.save(new Item("Cart Page Lamp", "Brass", 89.0, 3, "Lamp"));
         rewiring = productRepository.save(new Service("Cart Page Rewiring", "Made safe", 45.5, 45));
     }
 
-    @AfterEach
-    void tearDown() {
-        emptyCarts();
-        productRepository.delete(lamp);
-        productRepository.delete(rewiring);
-    }
-
     @Test
     void anEmptyCartShowsAMessageInsteadOfATableAndWritesNoCart() {
-        assertThat(cartPage(null))
+        assertThat(cartPage())
                 .contains("Your cart is empty.")
                 .doesNotContain("<table");
         assertThat(cartRepository.findByCustomerId(shopper.getId())).isEmpty();
@@ -74,7 +66,7 @@ class CartPageIntegrationTests {
         add(lamp, 2);
         add(rewiring, 1);
 
-        String body = cartPage(null);
+        String body = cartPage();
 
         assertThat(body.split("class=\"cart-line\"", -1)).hasSize(3);
         assertThat(body)
@@ -89,18 +81,18 @@ class CartPageIntegrationTests {
     void changingAQuantityRedirectsToTheCartAndUpdatesTheTotals() {
         add(lamp, 1);
 
-        String cookie = cookieFrom(changeQuantity(lamp, "3"));
+        changeQuantity(lamp, "3");
 
-        assertThat(cartPage(cookie)).contains("Cart updated.", "<strong>$267.00</strong>");
+        assertThat(cartPage()).contains("Cart updated.", "<strong>$267.00</strong>");
     }
 
     @Test
     void moreThanTheStockIsRefusedWithAMessageAndTheLineIsUnchanged() {
         add(lamp, 2);
 
-        String cookie = cookieFrom(changeQuantity(lamp, "4"));
+        changeQuantity(lamp, "4");
 
-        assertThat(cartPage(cookie)).contains("Only 3 of Cart Page Lamp in stock.", "<strong>$178.00</strong>");
+        assertThat(cartPage()).contains("Only 3 of Cart Page Lamp in stock.", "<strong>$178.00</strong>");
     }
 
     @ParameterizedTest
@@ -108,9 +100,9 @@ class CartPageIntegrationTests {
     void aQuantityBelowOneOrBlankIsRefused(String quantity) {
         add(lamp, 2);
 
-        String cookie = cookieFrom(changeQuantity(lamp, quantity));
+        changeQuantity(lamp, quantity);
 
-        assertThat(cartPage(cookie)).contains("Choose a quantity of at least one.", "<strong>$178.00</strong>");
+        assertThat(cartPage()).contains("Choose a quantity of at least one.", "<strong>$178.00</strong>");
     }
 
     @Test
@@ -118,9 +110,9 @@ class CartPageIntegrationTests {
         add(lamp, 1);
         add(rewiring, 1);
 
-        String cookie = cookieFrom(remove(lamp));
+        remove(lamp);
 
-        assertThat(cartPage(cookie))
+        assertThat(cartPage())
                 .contains("Removed from your cart.", "Cart Page Rewiring", "<strong>$45.50</strong>")
                 .doesNotContain("Cart Page Lamp");
         Long cartId = cartRepository.findOpenCart(shopper).orElseThrow().getId();
@@ -133,14 +125,14 @@ class CartPageIntegrationTests {
 
         remove(lamp);
 
-        assertThat(cartPage(null)).contains("Your cart is empty.");
+        assertThat(cartPage()).contains("Your cart is empty.");
     }
 
     @Test
     void removingAProductThatIsNotInTheCartShowsAMessage() {
-        String cookie = cookieFrom(remove(lamp));
+        remove(lamp);
 
-        assertThat(cartPage(cookie)).contains("That product is not in your cart.");
+        assertThat(cartPage()).contains("That product is not in your cart.");
     }
 
     @ParameterizedTest
@@ -157,14 +149,14 @@ class CartPageIntegrationTests {
     void aCartWithLinesOffersPlaceOrder() {
         add(lamp, 1);
 
-        assertThat(cartPage(null))
+        assertThat(cartPage())
                 .contains("action=\"/cart/checkout\"")
                 .contains("Place order");
     }
 
     @Test
     void anEmptyCartOffersNoPlaceOrder() {
-        assertThat(cartPage(null))
+        assertThat(cartPage())
                 .doesNotContain("action=\"/cart/checkout\"")
                 .doesNotContain("Place order");
     }
@@ -198,26 +190,12 @@ class CartPageIntegrationTests {
                 .expectHeader().valueMatches("Location", ".*/cart$");
     }
 
-    private static String cookieFrom(RestTestClient.ResponseSpec response) {
-        String setCookie = response.expectBody().returnResult()
-                .getResponseHeaders().getFirst(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).isNotNull();
-        return setCookie.split(";", 2)[0];
-    }
-
-    private String cartPage(String cookie) {
-        RestTestClient.RequestHeadersSpec<?> request = client.get().uri("/cart");
-        if (cookie != null) {
-            request = request.header(HttpHeaders.COOKIE, cookie);
-        }
-        return request.exchange()
+    private String cartPage() {
+        return client.get().uri("/cart")
+                .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-    }
-
-    private void emptyCarts() {
-        cartRepository.deleteAll(cartRepository.findByCustomerId(shopper.getId()));
     }
 }

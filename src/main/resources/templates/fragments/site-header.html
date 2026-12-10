@@ -1,4 +1,5 @@
-<!--/* The header every page shares, so the nav cannot drift from page to page. */-->
+<!--/* The header every page shares, so the nav cannot drift from page to page.
+     signedInName comes from SignedInAdvice and is null when nobody is signed in. */-->
 <header class="site-header" th:fragment="siteHeader">
     <div class="container header-inner">
         <a class="brand" th:href="@{/}">Mini-Shopify</a>
@@ -7,6 +8,13 @@
             <a th:href="@{/shops}">All shops</a>
             <a th:href="@{/catalogue}">Catalogue</a>
             <a th:href="@{/cart}">Cart</a>
+            <a th:unless="${signedInName}" th:href="@{/login}">Sign in</a>
+            <th:block th:if="${signedInName}">
+                <span class="muted" th:text="${signedInName}">Name</span>
+                <form th:action="@{/logout}" method="post">
+                    <button class="nav-button" type="submit">Sign out</button>
+                </form>
+            </th:block>
         </nav>
     </div>
 </header>

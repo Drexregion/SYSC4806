@@ -2,7 +2,6 @@ package ca.carletonu.controllers;
 
 import ca.carletonu.models.Seller;
 import ca.carletonu.models.Shop;
-import ca.carletonu.models.repositories.SellerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -21,11 +20,11 @@ public class LandingController {
     static final int FEATURED_SHOP_COUNT = 6;
 
     private final ShopRepository shopRepository;
-    private final SellerRepository sellerRepository;
+    private final CurrentSeller currentSeller;
 
-    public LandingController(ShopRepository shopRepository, SellerRepository sellerRepository) {
+    public LandingController(ShopRepository shopRepository, CurrentSeller currentSeller) {
         this.shopRepository = shopRepository;
-        this.sellerRepository = sellerRepository;
+        this.currentSeller = currentSeller;
     }
 
     @GetMapping("/")
@@ -37,26 +36,10 @@ public class LandingController {
 
         model.addAttribute("featuredShops", featuredShops);
         model.addAttribute("shopCount", shopRepository.count());
-        model.addAttribute("sellerId", currentSellerId());
+        // Null unless a seller is signed in, and then the page leaves out the
+        // link to create a shop.
+        model.addAttribute("sellerId", currentSeller.find().map(Seller::getId).orElse(null));
 
         return "index";
-    }
-
-    /**
-     * Which seller the "Create a shop" link acts as.
-     *
-     * There is no sign-in yet, so the page stands in the first seller in the
-     * database. The seed data always writes one, and when the table is empty
-     * this returns null and the template leaves the link out rather than
-     * pointing it at a seller that does not exist.
-     *
-     * This goes away in Milestone 2, when the signed-in seller is the answer.
-     */
-    private Long currentSellerId() {
-        return StreamSupport
-                .stream(sellerRepository.findAll().spliterator(), false)
-                .map(Seller::getId)
-                .findFirst()
-                .orElse(null);
     }
 }

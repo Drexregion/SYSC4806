@@ -2,19 +2,23 @@ package ca.carletonu.controllers;
 
 import ca.carletonu.models.Customer;
 import ca.carletonu.models.Item;
-import ca.carletonu.models.Seller;
-import ca.carletonu.models.Service;
-import ca.carletonu.models.Shop;
+import ca.carletonu.models.Person;
 import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.SellerRepository;
 import ca.carletonu.models.repositories.ShopRepository;
+import ca.carletonu.models.Seller;
+import ca.carletonu.models.Service;
+import ca.carletonu.models.Shop;
 import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -31,6 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Starting from the home page, follows every link a page renders and asserts
  * that each one answers 200 with a real page, and that every page carries the
  * same navigation. A link to a feature that is not built fails here.
+ *
+ * The links differ by who is looking, so the crawl is done signed out, as a
+ * customer and as a seller.
  */
 @IntegrationTest
 class UiAuditIntegrationTests {
@@ -54,10 +61,13 @@ class UiAuditIntegrationTests {
     @Autowired
     private ShopRepository shopRepository;
 
+    private Customer customer;
+    private Seller seller;
+
     @BeforeEach
     void setUp() {
-        customerRepository.save(new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
-        Seller seller = sellerRepository.save(new Seller("Ada", "ada@example.com", "pw", "555-0100"));
+        customer = customerRepository.save(new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        seller = sellerRepository.save(new Seller("Ada", "ada@example.com", "pw", "555-0100"));
 
         Shop shop = new Shop("Lantern Works", "Lamps", "Lighting", seller);
         shop.addProduct(new Item("Brass Lamp", "Brass", 89.0, 5, "Lamp"));
@@ -68,18 +78,60 @@ class UiAuditIntegrationTests {
     }
 
     @Test
-    void everyLinkReachableFromTheHomePageOpensARealPage() {
+    void everyLinkOpensARealPageSignedOut() {
         Map<String, String> pages = crawl("/");
 
-        assertThat(pages.keySet()).contains(
-                "/", "/shops", "/catalogue", "/cart");
-        assertThat(pages.keySet()).anyMatch(path -> path.startsWith("/shops/"));
-        assertThat(pages.keySet()).anyMatch(path -> path.startsWith("/products/"));
-        assertThat(pages.keySet()).anyMatch(path -> path.matches("/sellers/\\d+/shops/new"));
+        assertReachesBrowsing(pages);
+        assertThat(pages.keySet()).contains("/login");
+        assertThat(pages.get("/cart")).contains("Sign in to continue.");
+        assertThat(pages.keySet()).noneMatch(path -> path.startsWith("/sellers/"));
+    }
+
+    @Test
+    void everyLinkOpensARealPageAsACustomer() {
+        signInAs(customer);
+        Map<String, String> pages = crawl("/");
+
+        assertReachesBrowsing(pages);
+        assertThat(pages.get("/cart")).contains("Your cart is empty.");
+        assertThat(pages.keySet()).noneMatch(path -> path.startsWith("/sellers/"));
+    }
+
+    @Test
+    void everyLinkOpensARealPageAsASeller() {
+        signInAs(seller);
+        Map<String, String> pages = crawl("/");
+
+        assertReachesBrowsing(pages);
+        assertThat(pages.keySet()).contains("/sellers/" + seller.getId() + "/shops/new");
     }
 
     @Test
     void everyPageHasTheSameNavigation() {
+        assertNavigationOnEveryPage("href=\"/login\">Sign in</a>");
+        signInAs(customer);
+        assertNavigationOnEveryPage(">Sign out</button>");
+    }
+
+    @Test
+    void emptyStatesShowAMessageAndAWayOn() {
+        signInAs(customer);
+        assertThat(page("/cart")).contains("Your cart is empty.").contains("href=\"/shops\"");
+        assertThat(page("/shops/search?q=zzzz-no-match")).contains("No shops match");
+        assertThat(page("/catalogue?q=zzzz-no-match")).contains("class=\"empty\"");
+    }
+
+    private void signInAs(Person person) {
+        client = SignIn.as(client, person);
+    }
+
+    private static void assertReachesBrowsing(Map<String, String> pages) {
+        assertThat(pages.keySet()).contains("/", "/shops", "/catalogue", "/cart");
+        assertThat(pages.keySet()).anyMatch(path -> path.startsWith("/shops/"));
+        assertThat(pages.keySet()).anyMatch(path -> path.startsWith("/products/"));
+    }
+
+    private void assertNavigationOnEveryPage(String signInOrOut) {
         Map<String, String> pages = crawl("/");
         pages.put("/shops/search?q=lamp", page("/shops/search?q=lamp"));
 
@@ -87,14 +139,8 @@ class UiAuditIntegrationTests {
             for (String link : NAV) {
                 assertThat(body).as("nav on " + path).contains(link);
             }
+            assertThat(body).as("nav on " + path).contains(signInOrOut);
         });
-    }
-
-    @Test
-    void emptyStatesShowAMessageAndAWayOn() {
-        assertThat(page("/cart")).contains("Your cart is empty.").contains("href=\"/shops\"");
-        assertThat(page("/shops/search?q=zzzz-no-match")).contains("No shops match");
-        assertThat(page("/catalogue?q=zzzz-no-match")).contains("class=\"empty\"");
     }
 
     /** Breadth-first over every in-app link, asserting each answers 200 with HTML. */
@@ -119,16 +165,30 @@ class UiAuditIntegrationTests {
         return pages;
     }
 
+    /**
+     * The page a link opens. One that needs someone signed in opens the
+     * sign-in page instead, which is followed here as a browser would; a
+     * redirect to anywhere else fails.
+     */
     private String page(String path) {
-        String body = client.get().uri(path)
+        EntityExchangeResult<String> result = open(path);
+        if (result.getStatus().is3xxRedirection()) {
+            URI location = result.getResponseHeaders().getLocation();
+            assertThat(location.getPath()).as("redirect from " + path).isEqualTo("/login");
+            result = open(location.getPath() + "?" + location.getQuery());
+        }
+
+        assertThat(result.getStatus().value()).as(path).isEqualTo(200);
+        assertThat(result.getResponseHeaders().getContentType().isCompatibleWith(MediaType.TEXT_HTML)).as(path).isTrue();
+        assertThat(result.getResponseBody()).as(path).doesNotContain("Whitelabel Error Page");
+        return result.getResponseBody();
+    }
+
+    private EntityExchangeResult<String> open(String path) {
+        return client.get().uri(path)
                 .accept(MediaType.TEXT_HTML)
                 .exchange()
-                .expectStatus().isOk()
-                .expectHeader().contentTypeCompatibleWith(MediaType.TEXT_HTML)
                 .expectBody(String.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(body).as(path).doesNotContain("Whitelabel Error Page");
-        return body;
+                .returnResult();
     }
 }

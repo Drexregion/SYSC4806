@@ -7,27 +7,24 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 
 /**
- * Which customer the shopper is.
- *
- * There is no sign-in yet, so this stands in the first customer in the
- * database, the same way the landing page stands in the first seller. The
- * demo data always writes one. When sign-in arrives, this is the one place
- * that changes: it returns the signed-in customer instead, and nothing that
- * asks it needs to know.
+ * Which customer the shopper is: the signed-in person, when they are a
+ * customer. A seller has no cart, so for them this is empty.
  */
 @Component
 public class CurrentCustomer {
 
+    private final SignedInPerson signedInPerson;
     private final CustomerRepository customerRepository;
 
-    public CurrentCustomer(CustomerRepository customerRepository) {
+    public CurrentCustomer(SignedInPerson signedInPerson, CustomerRepository customerRepository) {
+        this.signedInPerson = signedInPerson;
         this.customerRepository = customerRepository;
     }
 
-    /**
-     * The shopper, or empty when there is no customer to stand in.
-     */
+    /** The shopper, or empty when no customer is signed in. */
     public Optional<Customer> find() {
-        return customerRepository.findFirstByOrderByIdAsc();
+        // Looked up by type rather than cast: a person Hibernate already holds
+        // as a lazy proxy is not an instance of Customer.
+        return signedInPerson.find().flatMap(person -> customerRepository.findById(person.getId()));
     }
 }

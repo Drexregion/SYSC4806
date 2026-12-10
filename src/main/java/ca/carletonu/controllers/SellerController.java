@@ -4,7 +4,6 @@ import ca.carletonu.cqrs.commands.CreateShopCommand;
 import ca.carletonu.cqrs.handlers.CreateShopCommandHandler;
 import ca.carletonu.models.Seller;
 import ca.carletonu.models.Shop;
-import ca.carletonu.models.repositories.SellerRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,12 +24,12 @@ import java.util.Optional;
 @Controller
 public class SellerController {
 
-    private final SellerRepository sellerRepository;
+    private final CurrentSeller currentSeller;
     private final CreateShopCommandHandler createShopCommandHandler;
 
-    public SellerController(SellerRepository sellerRepository,
+    public SellerController(CurrentSeller currentSeller,
                             CreateShopCommandHandler createShopCommandHandler) {
-        this.sellerRepository = sellerRepository;
+        this.currentSeller = currentSeller;
         this.createShopCommandHandler = createShopCommandHandler;
     }
 
@@ -40,7 +39,7 @@ public class SellerController {
     @GetMapping("/sellers/{id}/shops/new")
     public String createShopForm(@PathVariable Long id, Model model) {
 
-        Optional<Seller> seller = sellerRepository.findById(id);
+        Optional<Seller> seller = signedInAs(id);
 
         if (seller.isEmpty()) {
             return "redirect:/";
@@ -64,7 +63,7 @@ public class SellerController {
                              @ModelAttribute Shop shop,
                              RedirectAttributes redirectAttributes) {
 
-        if (sellerRepository.findById(id).isEmpty()) {
+        if (signedInAs(id).isEmpty()) {
             return "redirect:/";
         }
 
@@ -89,5 +88,13 @@ public class SellerController {
         );
 
         return "redirect:/";
+    }
+
+    /**
+     * The signed-in seller, if the id in the URL is theirs. A seller who edits
+     * the URL to another id is treated as if that id did not exist.
+     */
+    private Optional<Seller> signedInAs(Long id) {
+        return currentSeller.find().filter(seller -> seller.getId().equals(id));
     }
 }
