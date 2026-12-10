@@ -59,6 +59,9 @@
         <a class="button" th:if="${sellerId}" th:href="@{/sellers/{id}/shops/new(id=${sellerId})}">
             Create a shop
         </a>
+        <p th:unless="${signedInName}">
+            Want to open a shop? <a th:href="@{/login}">Sign in as a seller</a>.
+        </p>
     </section>
 </main>
 

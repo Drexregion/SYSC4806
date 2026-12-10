@@ -4,21 +4,19 @@ import ca.carletonu.models.Cart;
 import ca.carletonu.models.Customer;
 import ca.carletonu.models.Item;
 import ca.carletonu.models.Product;
-import ca.carletonu.models.Service;
-import ca.carletonu.models.Shop;
-import ca.carletonu.models.Transaction;
 import ca.carletonu.models.repositories.CartRepository;
 import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.ProductRepository;
 import ca.carletonu.models.repositories.ShopRepository;
 import ca.carletonu.models.repositories.TransactionRepository;
-import org.junit.jupiter.api.AfterEach;
+import ca.carletonu.models.Service;
+import ca.carletonu.models.Shop;
+import ca.carletonu.models.Transaction;
+import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
@@ -33,19 +31,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the order from the cart page, and land on a confirmation page that lists
  * what was bought.
  *
- * The shopper is whoever CurrentCustomer stands in, the demo customer the
- * seeder writes. Each test removes that customer's purchases and carts before
- * and after, purchases first because they point at the products.
+ * Every request is made by a signed-in customer. SignInIntegrationTests covers
+ * checking out signed out.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
+@IntegrationTest
 class CheckoutIntegrationTests {
 
     @Autowired
     private RestTestClient client;
-
-    @Autowired
-    private CurrentCustomer currentCustomer;
 
     @Autowired
     private CartRepository cartRepository;
@@ -69,8 +62,9 @@ class CheckoutIntegrationTests {
 
     @BeforeEach
     void setUp() {
-        shopper = currentCustomer.find().orElseThrow();
-        clearPurchasesAndCarts(shopper);
+        shopper = customerRepository.save(
+                new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        client = SignIn.as(client, shopper);
 
         lamp = productRepository.save(new Item("Checkout Test Lamp", "Brass", 89.0, 3, "Lamp"));
         rewiring = productRepository.save(new Service("Checkout Test Rewiring", "Made safe", 45.0, 45));
@@ -81,12 +75,6 @@ class CheckoutIntegrationTests {
         shop.addProduct(lamp);
         shop.addProduct(rewiring);
         shop = shopRepository.save(shop);
-    }
-
-    @AfterEach
-    void tearDown() {
-        clearPurchasesAndCarts(shopper);
-        shopRepository.delete(shop);
     }
 
     @Test
@@ -157,14 +145,9 @@ class CheckoutIntegrationTests {
         theirs.checkOut();
         theirs = cartRepository.save(theirs);
 
-        try {
-            client.get().uri("/checkout/confirmation/{id}", theirs.getId())
-                    .exchange()
-                    .expectStatus().isNotFound();
-        } finally {
-            cartRepository.delete(theirs);
-            customerRepository.delete(other);
-        }
+        client.get().uri("/checkout/confirmation/{id}", theirs.getId())
+                .exchange()
+                .expectStatus().isNotFound();
     }
 
     @Test
@@ -176,11 +159,11 @@ class CheckoutIntegrationTests {
 
     @Test
     void anEmptyCartIsRefusedWithAMessageAndWritesNothing() {
-        String cookie = sessionCookieFrom(checkout());
+        checkout().expectStatus().is3xxRedirection();
 
         assertThat(cartsOf(shopper)).isEmpty();
         assertThat(transactionRepository.findByCustomerOrderByDateDesc(shopper)).isEmpty();
-        assertThat(page("/cart", cookie)).contains("Your cart is empty.");
+        assertThat(page("/cart")).contains("Your cart is empty.");
     }
 
     @Test
@@ -192,13 +175,13 @@ class CheckoutIntegrationTests {
         stored.setQuantity(1);
         productRepository.save(stored);
 
-        String cookie = sessionCookieFrom(checkout());
+        checkout().expectStatus().is3xxRedirection();
 
         assertThat(cartRepository.findOpenCart(shopper)).isPresent();
         assertThat(stockOf(lamp)).isEqualTo(1);
         assertThat(transactionRepository.findByCustomerOrderByDateDesc(shopper)).isEmpty();
         // Still on the cart page with the line, so the shopper can lower it
-        assertThat(page("/cart", cookie))
+        assertThat(page("/cart"))
                 .contains("Checkout was refused: only 1 of Checkout Test Lamp left.")
                 .contains("Checkout Test Lamp");
     }
@@ -233,17 +216,10 @@ class CheckoutIntegrationTests {
                 .exchange();
     }
 
+    /** The page as the shopper sees it, with the flash message from the last request if there was one. */
     private String page(String path) {
-        return page(path, null);
-    }
-
-    /** The page as the shopper sees it after the redirect, flash message included. */
-    private String page(String path, String cookie) {
-        RestTestClient.RequestHeadersSpec<?> request = client.get().uri(path);
-        if (cookie != null) {
-            request = request.header(HttpHeaders.COOKIE, cookie);
-        }
-        return request.exchange()
+        return client.get().uri(path)
+                .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
                 .returnResult()
@@ -260,25 +236,11 @@ class CheckoutIntegrationTests {
         return location;
     }
 
-    /** The session cookie a response set, so the next request sees its flash message. */
-    private static String sessionCookieFrom(RestTestClient.ResponseSpec response) {
-        String setCookie = response.expectStatus().is3xxRedirection()
-                .expectBody().returnResult()
-                .getResponseHeaders().getFirst(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).isNotNull();
-        return setCookie.split(";", 2)[0];
-    }
-
     private int stockOf(Product product) {
         return ((Item) productRepository.findById(product.getId()).orElseThrow()).getQuantity();
     }
 
     private List<Cart> cartsOf(Customer customer) {
         return cartRepository.findByCustomerId(customer.getId());
-    }
-
-    private void clearPurchasesAndCarts(Customer customer) {
-        transactionRepository.deleteAll(transactionRepository.findByCustomerOrderByDateDesc(customer));
-        cartRepository.deleteAll(cartRepository.findByCustomerId(customer.getId()));
     }
 }

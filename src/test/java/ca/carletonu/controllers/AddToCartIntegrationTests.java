@@ -5,19 +5,18 @@ import ca.carletonu.models.CartItem;
 import ca.carletonu.models.Customer;
 import ca.carletonu.models.Item;
 import ca.carletonu.models.Product;
-import ca.carletonu.models.Service;
-import ca.carletonu.models.Shop;
 import ca.carletonu.models.repositories.CartItemRepository;
 import ca.carletonu.models.repositories.CartRepository;
+import ca.carletonu.models.repositories.CustomerRepository;
 import ca.carletonu.models.repositories.ProductRepository;
 import ca.carletonu.models.repositories.ShopRepository;
-import org.junit.jupiter.api.AfterEach;
+import ca.carletonu.models.Service;
+import ca.carletonu.models.Shop;
+import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
@@ -32,19 +31,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Add to cart over real HTTP, the path a shopper takes: press the button on a
  * shop or item page, land back on that page, and find the product in the cart.
  *
- * The shopper is whoever CurrentCustomer stands in, which is the demo customer
- * the seeder writes at startup. Each test empties that customer's carts before
- * and after, so the tests do not see each other's lines.
+ * Every request is made by a signed-in customer. SignInIntegrationTests covers
+ * adding to the cart signed out.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@AutoConfigureRestTestClient
+@IntegrationTest
 class AddToCartIntegrationTests {
 
     @Autowired
     private RestTestClient client;
 
     @Autowired
-    private CurrentCustomer currentCustomer;
+    private CustomerRepository customerRepository;
 
     @Autowired
     private CartRepository cartRepository;
@@ -66,8 +63,9 @@ class AddToCartIntegrationTests {
 
     @BeforeEach
     void setUp() {
-        shopper = currentCustomer.find().orElseThrow();
-        emptyCarts();
+        shopper = customerRepository.save(
+                new Customer("Sam", "sam@example.com", "pw", "555", "1 Main St"));
+        client = SignIn.as(client, shopper);
 
         // Saved on their own first so their ids are known here, then put in a
         // shop so the shop page has them to show.
@@ -83,13 +81,6 @@ class AddToCartIntegrationTests {
         shop.addProduct(soldOut);
         shop.addProduct(rewiring);
         shop = shopRepository.save(shop);
-    }
-
-    @AfterEach
-    void tearDown() {
-        // Carts first: their lines point at this shop's products.
-        emptyCarts();
-        shopRepository.delete(shop);
     }
 
     @Test
@@ -122,14 +113,13 @@ class AddToCartIntegrationTests {
 
     @Test
     void addingMoreThanTheStockIsRefusedWithAMessageAndWritesNothing() {
-        String cookie = sessionCookieFrom(add(lamp, 3, "/products/" + lamp.getId()));
+        add(lamp, 3, "/products/" + lamp.getId()).expectStatus().is3xxRedirection();
 
         assertThat(cartRepository.findByCustomerId(shopper.getId())).isEmpty();
 
         // The refusal is a flash message, so it shows on the page the
         // redirect lands on, in the same session.
         client.get().uri("/products/{id}", lamp.getId())
-                .header(HttpHeaders.COOKIE, cookie)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
@@ -146,10 +136,9 @@ class AddToCartIntegrationTests {
 
     @Test
     void aSuccessfulAddShowsWhatWasAddedOnThePage() {
-        String cookie = sessionCookieFrom(add(lamp, 1, "/shops/" + shop.getId()));
+        add(lamp, 1, "/shops/" + shop.getId()).expectStatus().is3xxRedirection();
 
         client.get().uri("/shops/{id}", shop.getId())
-                .header(HttpHeaders.COOKIE, cookie)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody(String.class)
@@ -222,23 +211,10 @@ class AddToCartIntegrationTests {
                 .exchange();
     }
 
-    /** The session cookie a response set, so the next request sees its flash message. */
-    private static String sessionCookieFrom(RestTestClient.ResponseSpec response) {
-        String setCookie = response.expectStatus().is3xxRedirection()
-                .expectBody().returnResult()
-                .getResponseHeaders().getFirst(HttpHeaders.SET_COOKIE);
-        assertThat(setCookie).isNotNull();
-        return setCookie.split(";", 2)[0];
-    }
-
     /** Read through the line repository: a cart's own list loads lazily, outside any transaction here. */
     private List<CartItem> openCartLines() {
         Optional<Cart> cart = cartRepository.findOpenCart(shopper);
         assertThat(cart).isPresent();
         return cartItemRepository.findByCartId(cart.get().getId());
-    }
-
-    private void emptyCarts() {
-        cartRepository.deleteAll(cartRepository.findByCustomerId(shopper.getId()));
     }
 }

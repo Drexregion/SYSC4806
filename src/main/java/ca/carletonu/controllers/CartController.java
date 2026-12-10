@@ -156,8 +156,8 @@ public class CartController {
     }
 
     /**
-     * The shopper's id, or null when there is no customer to stand in. Null
-     * goes to the handler like any other value, and the handler refuses it.
+     * The shopper's id. SignInInterceptor only lets a signed-in customer reach
+     * this controller; if that ever changed, the handler refuses a null id.
      */
     private Long currentCustomerId() {
         return currentCustomer.find().map(Customer::getId).orElse(null);
