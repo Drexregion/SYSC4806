@@ -681,3 +681,25 @@ a {
         color: var(--muted);
     }
 }
+
+.order {
+    margin: 32px 0 40px;
+}
+
+.order-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin-bottom: 12px;
+}
+
+.order-meta {
+    font-size: 1rem;
+    font-weight: 400;
+}
+
+.order .cart-table {
+    width: 100%;
+    table-layout: fixed;
+}

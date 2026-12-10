@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your orders - Mini-Shopify</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
+
+<main class="container">
+    <h1>Your orders</h1>
+    <p class="muted" th:unless="${#lists.isEmpty(orders)}"
+       th:text="${#lists.size(orders)} == 1 ? '1 order, newest first' : ${#lists.size(orders)} + ' orders, newest first'">
+        0 orders, newest first
+    </p>
+
+    <div class="empty" th:if="${#lists.isEmpty(orders)}">
+        <p>You haven't bought anything yet.</p>
+        <p><a class="button" th:href="@{/shops}">Browse shops</a></p>
+    </div>
+
+    <section class="order" th:each="order : ${orders}">
+        <h2 class="order-heading">
+            <span th:text="${order.orderId} != null ? |Order ${order.orderId}| : 'Order'">Order 1</span>
+            <span class="muted order-meta"
+                  th:text="|${order.date != null ? #dates.format(order.date, 'MMMM d, yyyy, h:mm a') : 'Date unknown'} · ${order.itemCount} ${order.itemCount == 1 ? 'item' : 'items'}|">
+                December 9, 2026, 8:15 PM · 2 items
+            </span>
+        </h2>
+
+        <table class="cart-table">
+            <thead>
+            <tr>
+                <th scope="col">Product</th>
+                <th scope="col">Shop</th>
+                <th scope="col">Unit price</th>
+                <th scope="col">Quantity</th>
+                <th scope="col">Line total</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr class="order-line" th:each="line : ${order.lines}">
+                <td data-label="Product">
+                    <a th:if="${line.product}" th:href="@{/products/{id}(id=${line.product.id})}"
+                       th:text="${line.product.name}">Product</a>
+                </td>
+                <td data-label="Shop">
+                    <a th:if="${line.shop}" th:href="@{/shops/{id}(id=${line.shop.id})}"
+                       th:text="${line.shop.name}">Shop</a>
+                </td>
+                <td data-label="Unit price"
+                    th:text="|$${#numbers.formatDecimal(line.unitPrice ?: 0, 1, 'COMMA', 2, 'POINT')}|">$0.00</td>
+                <td data-label="Quantity" th:text="${line.quantity}">1</td>
+                <td class="cart-line-total" data-label="Line total"
+                    th:text="|$${#numbers.formatDecimal(line.subtotal, 1, 'COMMA', 2, 'POINT')}|">$0.00</td>
+            </tr>
+            </tbody>
+        </table>
+
+        <p class="cart-total">
+            Total <strong th:text="|$${#numbers.formatDecimal(order.total, 1, 'COMMA', 2, 'POINT')}|">$0.00</strong>
+        </p>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <div class="container">SYSC 4806 term project, Carleton University</div>
+</footer>
+</body>
+</html>

@@ -22,7 +22,7 @@ class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SignInInterceptor(() -> currentCustomer.find().isPresent()))
-                .addPathPatterns("/cart/**", "/checkout/**");
+                .addPathPatterns("/cart/**", "/checkout/**", "/orders");
         registry.addInterceptor(new SignInInterceptor(() -> currentSeller.find().isPresent()))
                 .addPathPatterns("/sellers/**");
     }
