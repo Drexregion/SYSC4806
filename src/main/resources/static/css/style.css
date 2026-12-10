@@ -281,6 +281,25 @@ a {
     margin: 0;
 }
 
+.recent-orders {
+    list-style: none;
+    max-width: 640px;
+    padding: 0;
+}
+
+.recent-order {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.recent-order strong {
+    margin-left: auto;
+}
+
 .demo-accounts h2 {
     font-size: 1.1rem;
     margin-bottom: 4px;

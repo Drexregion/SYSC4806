@@ -4,6 +4,7 @@ import ca.carletonu.cqrs.commands.UpdateAccountCommand;
 import ca.carletonu.cqrs.handlers.UpdateAccountCommandHandler;
 import ca.carletonu.models.Person;
 import ca.carletonu.models.Seller;
+import ca.carletonu.models.repositories.TransactionRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -24,15 +26,24 @@ import java.util.Optional;
 @Controller
 public class AccountController {
 
+    /** How many orders the page lists. The orders page has all of them. */
+    private static final int RECENT_ORDER_COUNT = 3;
+
     private final SignedInPerson signedInPerson;
     private final CurrentSeller currentSeller;
+    private final CurrentCustomer currentCustomer;
+    private final TransactionRepository transactionRepository;
     private final UpdateAccountCommandHandler updateAccountCommandHandler;
 
     public AccountController(SignedInPerson signedInPerson,
                              CurrentSeller currentSeller,
+                             CurrentCustomer currentCustomer,
+                             TransactionRepository transactionRepository,
                              UpdateAccountCommandHandler updateAccountCommandHandler) {
         this.signedInPerson = signedInPerson;
         this.currentSeller = currentSeller;
+        this.currentCustomer = currentCustomer;
+        this.transactionRepository = transactionRepository;
         this.updateAccountCommandHandler = updateAccountCommandHandler;
     }
 
@@ -40,10 +51,17 @@ public class AccountController {
     public String account(Model model) {
         model.addAttribute("person", person());
 
-        // Only a seller has shops, so for a customer the page leaves them out
+        // Only a seller has shops and only a customer has orders, so the page
+        // leaves out whichever does not apply.
         Optional<Seller> seller = currentSeller.find();
         model.addAttribute("isSeller", seller.isPresent());
         seller.ifPresent(found -> model.addAttribute("shops", found.getShops()));
+        currentCustomer.find().ifPresent(customer -> {
+            // Grouped the same way as on the orders page, newest first
+            List<PastOrder> orders = OrdersController.group(
+                    transactionRepository.findByCustomerOrderByDateDesc(customer));
+            model.addAttribute("recentOrders", orders.stream().limit(RECENT_ORDER_COUNT).toList());
+        });
         return "account";
     }
 

@@ -48,6 +48,29 @@
         </ul>
         <a class="button" th:href="@{/sellers/{id}/shops/new(id=${person.id})}">Create a shop</a>
     </section>
+
+    <!--/* Null for a seller, who has no orders */-->
+    <section th:if="${recentOrders != null}">
+        <h2>Recent orders</h2>
+
+        <p class="empty" th:if="${#lists.isEmpty(recentOrders)}">
+            You haven't bought anything yet. <a th:href="@{/shops}">Browse shops</a>
+        </p>
+        <th:block th:unless="${#lists.isEmpty(recentOrders)}">
+            <ul class="recent-orders">
+                <li class="recent-order" th:each="order : ${recentOrders}">
+                    <!--/* Only an order placed through checkout has a page to link to */-->
+                    <a th:if="${order.orderId}" th:href="@{/checkout/confirmation/{id}(id=${order.orderId})}"
+                       th:text="|Order ${order.orderId}|">Order 1</a>
+                    <span th:unless="${order.orderId}">Order</span>
+                    <span class="muted"
+                          th:text="|${order.date != null ? #dates.format(order.date, 'MMMM d, yyyy') : 'Date unknown'} · ${order.itemCount} ${order.itemCount == 1 ? 'item' : 'items'}|">December 9, 2026 · 2 items</span>
+                    <strong th:text="|$${#numbers.formatDecimal(order.total, 1, 'COMMA', 2, 'POINT')}|">$0.00</strong>
+                </li>
+            </ul>
+            <a th:href="@{/orders}">See all orders</a>
+        </th:block>
+    </section>
 </main>
 
 <footer class="site-footer">
