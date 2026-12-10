@@ -15,7 +15,7 @@
     <p class="form-error" th:if="${loginError}" th:text="${loginError}"></p>
     <p class="muted" th:if="${notice}" th:unless="${loginError}" th:text="${notice}"></p>
 
-    <form class="login-form" th:action="@{/login}" method="post">
+    <form class="stacked-form" th:action="@{/login}" method="post">
         <!--/* Where to go after signing in. Left out when the visitor came here on their own. */-->
         <input type="hidden" name="next" th:if="${next}" th:value="${next}">
         <label class="field">Email

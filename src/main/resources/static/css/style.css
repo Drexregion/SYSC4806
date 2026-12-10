@@ -251,11 +251,13 @@ a {
     cursor: pointer;
 }
 
-.login h1 {
+.login h1,
+.account h1 {
     margin: 32px 0 16px;
 }
 
-.login-form {
+/* One field per line: the sign-in and account forms */
+.stacked-form {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -263,12 +265,20 @@ a {
     max-width: 360px;
 }
 
-.login-form .field {
+.stacked-form .field {
     width: 100%;
 }
 
 .demo-accounts {
     margin-top: 40px;
+}
+
+.account section {
+    margin-bottom: 40px;
+}
+
+.account-email {
+    margin: 0;
 }
 
 .demo-accounts h2 {

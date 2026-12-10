@@ -1,0 +1,164 @@
+package ca.carletonu.controllers;
+
+import ca.carletonu.models.Customer;
+import ca.carletonu.models.Person;
+import ca.carletonu.models.Seller;
+import ca.carletonu.models.Shop;
+import ca.carletonu.models.repositories.CustomerRepository;
+import ca.carletonu.models.repositories.PersonRepository;
+import ca.carletonu.models.repositories.SellerRepository;
+import ca.carletonu.models.repositories.ShopRepository;
+import ca.carletonu.testsupport.IntegrationTest;
+import ca.carletonu.testsupport.SignIn;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The account page over real HTTP, as a customer, as a seller and signed out.
+ * UpdateAccountCommandHandlerTests covers each rule for an edit.
+ */
+@IntegrationTest
+class AccountPageIntegrationTests {
+
+    @Autowired
+    private RestTestClient client;
+
+    @Autowired
+    private CustomerRepository customerRepository;
+
+    @Autowired
+    private SellerRepository sellerRepository;
+
+    @Autowired
+    private PersonRepository personRepository;
+
+    @Autowired
+    private ShopRepository shopRepository;
+
+    private Customer sam;
+    private Seller ada;
+
+    @BeforeEach
+    void setUp() {
+        sam = customerRepository.save(new Customer("Sam", "sam@example.com", "demo", "555-0188", "1 Main St"));
+        ada = sellerRepository.save(new Seller("Ada", "ada@example.com", "demo", "555-0100"));
+    }
+
+    @Test
+    void signedOutGoesToSignInAndNothingIsChanged() {
+        client.get().uri("/account").exchange()
+                .expectStatus().is3xxRedirection()
+                .expectHeader().valueMatches("Location", ".*/login\\?next=/account$");
+
+        post(client, "Someone", "1").expectHeader().valueMatches("Location", ".*/login$");
+        assertThat(personRepository.findAll()).extracting(Person::getName).containsExactlyInAnyOrder("Sam", "Ada");
+    }
+
+    @Test
+    void aCustomerSeesTheirDetailsAndNoShops() {
+        assertThat(accountPage(SignIn.as(client, sam)))
+                .contains("value=\"Sam\"", "value=\"555-0188\"", "sam@example.com", "Customer")
+                .contains("accounts can't be deleted")
+                .doesNotContain("Your shops")
+                .doesNotContain("demo");
+    }
+
+    @Test
+    void aSellerSeesOnlyTheirOwnShops() {
+        Seller marcus = sellerRepository.save(new Seller("Marcus", "marcus@example.com", "demo", "555"));
+        Shop lamps = shopRepository.save(new Shop("Lantern Works", "Lamps", "Lighting", ada));
+        shopRepository.save(new Shop("Maple Books", "Books", "Books", marcus));
+
+        assertThat(accountPage(SignIn.as(client, ada)))
+                .contains("Your shops", "Lantern Works", "href=\"/shops/" + lamps.getId() + "\"")
+                .contains("href=\"/sellers/" + ada.getId() + "/shops/new\"")
+                .doesNotContain("Maple Books");
+    }
+
+    @Test
+    void aSellerWithNoShopsIsToldSo() {
+        assertThat(accountPage(SignIn.as(client, ada)))
+                .contains("You haven't opened a shop yet.", "Create a shop");
+    }
+
+    @Test
+    void anEditIsSavedAndShowsInTheNav() {
+        RestTestClient asSam = SignIn.as(client, sam);
+
+        post(asSam, "Sam Rivera", "613-555-0199").expectHeader().valueMatches("Location", ".*/account$");
+
+        assertThat(accountPage(asSam))
+                .contains("Your details were saved.", "value=\"613-555-0199\"")
+                .contains("href=\"/account\">Sam Rivera</a>");
+        assertThat(personRepository.findById(sam.getId()).orElseThrow().getName()).isEqualTo("Sam Rivera");
+        assertThat(personRepository.findById(ada.getId()).orElseThrow().getName()).isEqualTo("Ada");
+    }
+
+    @Test
+    void aRefusedEditSaysWhyKeepsWhatWasTypedAndSavesNothing() {
+        RestTestClient asSam = SignIn.as(client, sam);
+
+        post(asSam, " ", "613-555-0199");
+
+        assertThat(accountPage(asSam)).contains("Name is required.", "value=\"613-555-0199\"");
+        assertThat(personRepository.findById(sam.getId()).orElseThrow().getPhone()).isEqualTo("555-0188");
+    }
+
+    @Test
+    void aClearedPhoneStaysClearedWhenTheEditIsRefused() {
+        RestTestClient asSam = SignIn.as(client, sam);
+
+        post(asSam, "", "");
+
+        assertThat(accountPage(asSam)).contains("Name is required.").doesNotContain("555-0188");
+    }
+
+    @Test
+    void anythingElseInTheRequestIsIgnored() {
+        MultiValueMap<String, String> form = form("Sam", "555-0188");
+        form.add("id", ada.getId().toString());
+        form.add("email", "new@example.com");
+        form.add("password", "new");
+        post(SignIn.as(client, sam), form);
+
+        Person unchanged = personRepository.findById(sam.getId()).orElseThrow();
+        assertThat(unchanged.getEmail()).isEqualTo("sam@example.com");
+        assertThat(unchanged.getPassword()).isEqualTo("demo");
+        assertThat(personRepository.findById(ada.getId()).orElseThrow().getName()).isEqualTo("Ada");
+    }
+
+    private static RestTestClient.ResponseSpec post(RestTestClient as, String name, String phone) {
+        return post(as, form(name, phone));
+    }
+
+    private static RestTestClient.ResponseSpec post(RestTestClient as, MultiValueMap<String, String> form) {
+        return as.post().uri("/account")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(form)
+                .exchange()
+                .expectStatus().is3xxRedirection();
+    }
+
+    private static MultiValueMap<String, String> form(String name, String phone) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("name", name);
+        form.add("phone", phone);
+        return form;
+    }
+
+    private static String accountPage(RestTestClient as) {
+        return as.get().uri("/account")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+    }
+}
