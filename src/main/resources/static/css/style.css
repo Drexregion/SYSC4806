@@ -711,6 +711,18 @@ a {
     }
 }
 
+.error-page {
+    padding-bottom: 64px;
+}
+
+.error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 24px;
+    margin-top: 24px;
+}
+
 .order {
     margin: 32px 0 40px;
 }

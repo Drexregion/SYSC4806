@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"
+      th:with="notFound=${status == 404}, clientError=${status != null and status >= 400 and status < 500}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${notFound} ? 'Page not found - Mini-Shopify' : 'Something went wrong - Mini-Shopify'">Error - Mini-Shopify</title>
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<header th:replace="~{fragments/site-header :: siteHeader}"></header>
+
+<main>
+    <section class="hero error-page">
+        <div class="container">
+            <p class="tag" th:text="${status}">500</p>
+            <h1 th:if="${notFound}">We couldn't find that page</h1>
+            <h1 th:if="${clientError and !notFound}">That request didn't work</h1>
+            <h1 th:unless="${clientError}">Something went wrong on our end</h1>
+
+            <p class="lead" th:if="${notFound}">
+                The shop, product or page you were looking for doesn't exist, or it has been removed.
+            </p>
+            <p class="lead" th:if="${clientError and !notFound}">
+                Something about that request wasn't right. Go back and try again from the page you were on.
+            </p>
+            <p class="lead" th:unless="${clientError}">
+                Nothing you did caused this. Try again in a moment, or carry on browsing.
+            </p>
+
+            <div class="error-actions">
+                <a class="button" th:href="@{/catalogue}">Browse the catalogue</a>
+                <a th:href="@{/}">Go to the home page</a>
+            </div>
+        </div>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <div class="container">SYSC 4806 term project, Carleton University</div>
+</footer>
+</body>
+</html>
