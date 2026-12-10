@@ -94,6 +94,7 @@ class UiAuditIntegrationTests {
 
         assertReachesBrowsing(pages);
         assertThat(pages.get("/cart")).contains("Your cart is empty.");
+        assertThat(pages.keySet()).contains("/account");
         assertThat(pages.keySet()).noneMatch(path -> path.startsWith("/sellers/"));
     }
 
@@ -103,7 +104,7 @@ class UiAuditIntegrationTests {
         Map<String, String> pages = crawl("/");
 
         assertReachesBrowsing(pages);
-        assertThat(pages.keySet()).contains("/sellers/" + seller.getId() + "/shops/new");
+        assertThat(pages.keySet()).contains("/account", "/sellers/" + seller.getId() + "/shops/new");
     }
 
     @Test

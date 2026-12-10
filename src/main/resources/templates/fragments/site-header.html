@@ -11,7 +11,7 @@
             <a th:href="@{/orders}">Orders</a>
             <a th:unless="${signedInName}" th:href="@{/login}">Sign in</a>
             <th:block th:if="${signedInName}">
-                <span class="muted" th:text="${signedInName}">Name</span>
+                <a th:href="@{/account}" th:text="${signedInName}">Name</a>
                 <form th:action="@{/logout}" method="post">
                     <button class="nav-button" type="submit">Sign out</button>
                 </form>

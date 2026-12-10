@@ -251,11 +251,13 @@ a {
     cursor: pointer;
 }
 
-.login h1 {
+.login h1,
+.account h1 {
     margin: 32px 0 16px;
 }
 
-.login-form {
+/* One field per line: the sign-in and account forms */
+.stacked-form {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -263,12 +265,39 @@ a {
     max-width: 360px;
 }
 
-.login-form .field {
+.stacked-form .field {
     width: 100%;
 }
 
 .demo-accounts {
     margin-top: 40px;
+}
+
+.account section {
+    margin-bottom: 40px;
+}
+
+.account-email {
+    margin: 0;
+}
+
+.recent-orders {
+    list-style: none;
+    max-width: 640px;
+    padding: 0;
+}
+
+.recent-order {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.recent-order strong {
+    margin-left: auto;
 }
 
 .demo-accounts h2 {
