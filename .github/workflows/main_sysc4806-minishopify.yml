@@ -57,7 +57,7 @@ jobs:
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
         with:
-          app-name: 'sysc4806-minishopify'
+          app-name: 'sysc4806-minishopify-ca'
           slot-name: 'Production'
           package: '*.jar'
           
